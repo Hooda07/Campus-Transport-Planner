@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123f35"><title>Campus Transport Planner</title>
+<style>
+:root{--bg:#f3f6f5;--card:#fff;--ink:#172b26;--muted:#64756f;--line:#d9e2de;--green:#145344;--gold:#f4bd32;--red:#b42318}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Arial,sans-serif}
+header{background:var(--green);color:white;padding:24px 18px;border-bottom:6px solid var(--gold)}
+header>div,main{max-width:1100px;margin:auto}h1{margin:0;font-size:clamp(25px,4vw,36px)}header p{margin:5px 0 0;color:#e2eee9}
+main{padding:18px}.status{padding:10px 12px;background:#e8f1ed;border-radius:8px;color:#234d40;margin-bottom:16px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.stat,.panel,.route{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.stat strong{display:block;font-size:27px;color:var(--green)}.stat span{color:var(--muted)}
+h2{font-size:21px;margin:25px 0 10px}.route{margin:12px 0}.route h3{margin:0 0 8px}
+.route-meta{color:var(--muted);margin:4px 0 12px}.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:600px}th,td{text-align:left;padding:9px;border-bottom:1px solid var(--line)}th{background:#f0f5f2}
+input{width:100%;min-width:65px;padding:8px;border:1px solid #cbd7d1;border-radius:6px;font:inherit}
+button{border:0;border-radius:7px;padding:9px 13px;font:inherit;cursor:pointer;background:#e8efeb;color:var(--ink)}
+button.primary{background:var(--gold);font-weight:bold}button.danger{background:#fae8e7;color:var(--red)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px}.field label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.hint{font-size:13px;color:var(--muted)}
+.stopline{display:flex;overflow-x:auto;padding:14px 0 18px;gap:0}.stop{min-width:130px;border-top:5px solid var(--gold);padding:12px 10px 0;position:relative;font-size:13px}.stop:before{content:"";position:absolute;top:-10px;left:0;width:9px;height:9px;border:3px solid var(--green);border-radius:50%;background:white}.campus{border-color:transparent;font-weight:bold}
+.form-panel{margin-top:10px}.footer{color:var(--muted);font-size:12px;text-align:center;padding:25px}
+@media(max-width:600px){main{padding:12px}.stat,.panel,.route{padding:13px}th,td{padding:7px}}
+</style></head>
+<body>
+<header><div><h1>Campus Transport Planner</h1><p>Plan routes, estimate buses, calculate costs and allocate students.</p></div></header>
+<main>
+<div class="status" id="status" role="status">Ready. Sample data is loaded. Replace it with your actual survey data.</div>
+<section class="stats" id="stats"></section>
+<h2>Route plan and stop-wise allocation</h2><div id="plan"></div>
+<h2>Fleet and cost settings</h2><section class="panel"><div class="grid" id="config"></div><p class="hint">Changes are saved in this browser on this device.</p></section>
+<h2>Stop database</h2><p class="hint">Enter each stop in travel order. “Km to next” means distance to the next stop; for the last stop, enter distance from that stop to the campus.</p>
+<section class="panel"><div class="scroll"><table id="edit"></table></div>
+<div class="actions"><button id="reset" class="danger">Restore sample data</button><button id="export">Export data (JSON)</button></div></section>
+<h2>Add a stop</h2><section class="panel form-panel"><div class="grid">
+<div class="field"><label for="route">Route letter</label><input id="route" maxlength="8" placeholder="A"></div>
+<div class="field"><label for="seq">Stop order</label><input id="seq" type="number" min="1" placeholder="1"></div>
+<div class="field"><label for="name">Stop name</label><input id="name" placeholder="Stop name"></div>
+<div class="field"><label for="km">Km to next stop</label><input id="km" type="number" min="0" step="0.1" placeholder="5"></div>
+<div class="field"><label for="students">Students</label><input id="students" type="number" min="0" step="1" placeholder="20"></div>
+</div><div class="actions"><button class="primary" id="add">Add stop</button></div></section>
+<h2>How the calculations work</h2><section class="panel">
+<ul>
+<li><b>Route distance:</b> add all stop-to-next-stop distances on that route.</li>
+<li><b>Buses required:</b> round students ÷ seats per bus up to the next whole bus.</li>
+<li><b>Seat use:</b> students ÷ (buses × seats per bus) × 100.</li>
+<li><b>Round-trip cost per bus:</b> 2 × distance × (diesel price ÷ mileage + maintenance per km) + half the daily crew cost.</li>
+<li><b>Daily route cost:</b> buses × 2 round trips × round-trip cost per bus.</li>
+<li><b>Allocation:</b> fill buses in stop order. If a bus becomes full, the next student is assigned to the next bus.</li>
+</ul></section>
+<p class="footer">Campus Transport Planner · C Programming Project · Data is stored locally in this browser.</p>
+</main>
+<script>
+const sampleStops=[
+{id:"a1",route:"A",seq:1,name:"Samalkha Bus Stand",km:15,students:38},
+{id:"a2",route:"A",seq:2,name:"Panipat Toll Plaza",km:3,students:22},
+{id:"a3",route:"A",seq:3,name:"Sanjay Chowk",km:4,students:31},
+{id:"b1",route:"B",seq:1,name:"Israna",km:10,students:18},
+{id:"b2",route:"B",seq:2,name:"Panipat Bus Stand",km:2,students:44},
+{id:"b3",route:"B",seq:3,name:"Model Town",km:5,students:27}
+];
+const defaults={seats:50,diesel:90,mileage:4,maint:8,crew:1400};
+const labels={seats:"Seats per bus",diesel:"Diesel price (₹/litre)",mileage:"Mileage (km/litre)",maint:"Maintenance (₹/km)",crew:"Crew cost (₹/bus/day)"};
+let stops=load("ctp_stops",sampleStops),cfg=load("ctp_cfg",defaults);
+function load(k,d){try{const v=JSON.parse(localStorage.getItem(k));return v??structuredClone(d)}catch{return structuredClone(d)}}
+function save(){localStorage.setItem("ctp_stops",JSON.stringify(stops));localStorage.setItem("ctp_cfg",JSON.stringify(cfg));$("status").textContent="Saved in this browser."}
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function money(n){return "₹"+Math.round(n).toLocaleString("en-IN")}
+function sorted(){return [...stops].sort((a,b)=>a.route.localeCompare(b.route)||a.seq-b.seq)}
+function render(){
+ const groups={};sorted().forEach(s=>(groups[s.route]??=[]).push(s));
+ let totalS=0,totalB=0,totalC=0,markup="";
+ for(const [r,list] of Object.entries(groups)){
+  const dist=list.reduce((a,s)=>a+Number(s.km||0),0),n=list.reduce((a,s)=>a+Math.floor(Number(s.students)||0),0);
+  const seats=Math.max(1,Math.floor(Number(cfg.seats)||1)),buses=Math.ceil(n/seats);
+  const trip=2*dist*(Number(cfg.diesel)/Math.max(.001,Number(cfg.mileage))+Number(cfg.maint))+Number(cfg.crew)/2,day=buses*2*trip;
+  totalS+=n;totalB+=buses;totalC+=day;
+  let bus=1,free=seats,left=dist,rows="",line="";
+  for(const s of list){
+   let waiting=Math.floor(Number(s.students)||0),parts=[];
+   while(waiting>0){if(free===0){bus++;free=seats}let take=Math.min(waiting,free);parts.push(`Bus ${bus}: ${take}`);waiting-=take;free-=take}
+   rows+=`<tr><td>${esc(s.name)}</td><td>${Math.floor(s.students)}</td><td>${left.toFixed(1)}</td><td>${parts.join(", ")||"None"}</td></tr>`;
+   line+=`<div class="stop"><b>${esc(s.name)}</b><br>${Number(s.km).toFixed(1)} km</div>`;left-=Number(s.km);
+  }
+  markup+=`<section class="route"><h3>Route ${esc(r)}</h3><div class="stopline">${line}<div class="stop campus">Campus</div></div><div class="route-meta">${dist.toFixed(1)} km one way · ${n} students · ${buses} bus(es) · ${buses?Math.round(n/(buses*seats)*100):0}% seat use<br>Round-trip cost per bus: ${money(trip)} · <b>Daily route cost: ${money(day)}</b></div><div class="scroll"><table><tr><th>Stop</th><th>Students</th><th>Km to campus</th><th>Allocation</th></tr>${rows}</table></div></section>`;
+ }
+ $("plan").innerHTML=markup||'<section class="panel">No stops added yet.</section>';
+ $("stats").innerHTML=[["Total students",totalS],["Buses needed",totalB],["Daily cost",money(totalC)],["Cost/student/day",totalS?money(totalC/totalS):"₹0"]].map(([l,v])=>`<div class="stat"><strong>${v}</strong><span>${l}</span></div>`).join("");
+ $("config").innerHTML=Object.keys(defaults).map(k=>`<div class="field"><label for="c_${k}">${labels[k]}</label><input id="c_${k}" type="number" min="0" step="any" value="${cfg[k]}"></div>`).join("");
+ $("edit").innerHTML='<tr><th>Route</th><th>Order</th><th>Stop name</th><th>Km to next</th><th>Students</th><th>Action</th></tr>'+sorted().map(s=>`<tr>${["route","seq","name","km","students"].map(k=>`<td><input aria-label="${k}" data-id="${esc(s.id)}" data-key="${k}" value="${esc(s[k])}" ${k==="route"||k==="name"?'':'type="number" min="0" step="any"'}></td>`).join("")}<td><button class="danger" data-remove="${esc(s.id)}">Remove</button></td></tr>`).join("");
+}
+$("config").addEventListener("change",e=>{if(e.target.id.startsWith("c_")){let k=e.target.id.slice(2),v=Number(e.target.value);cfg[k]=k==="seats"||k==="mileage"?Math.max(1,v):Math.max(0,v);save();render()}});
+$("edit").addEventListener("change",e=>{let id=e.target.dataset.id,k=e.target.dataset.key;if(!id)return;let s=stops.find(x=>x.id===id);if(!s)return;s[k]=k==="route"||k==="name"?e.target.value.trim():Math.max(0,Number(e.target.value)||0);if(k==="route")s.route=s.route.toUpperCase();save();render()});
+$("edit").addEventListener("click",e=>{let id=e.target.dataset.remove;if(id){if(confirm("Remove this stop?")){stops=stops.filter(s=>s.id!==id);save();render()}}});
+$("add").onclick=()=>{let route=$("route").value.trim().toUpperCase(),name=$("name").value.trim();if(!route||!name){alert("Please enter a route and stop name.");return}let seq=Number($("seq").value)||stops.filter(s=>s.route===route).length+1;stops.push({id:"s"+Date.now(),route,seq,name,km:Math.max(0,Number($("km").value)||0),students:Math.max(0,Math.floor(Number($("students").value)||0))});save();render();["route","seq","name","km","students"].forEach(k=>$(k).value="")};
+$("reset").onclick=()=>{if(confirm("Restore the original sample stops and settings?")){stops=structuredClone(sampleStops);cfg={...defaults};save();render()}};
+$("export").onclick=()=>{let blob=new Blob([JSON.stringify({stops,cfg},null,2)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="campus-transport-data.json";a.click();URL.revokeObjectURL(a.href)};
+render();
+</script></body></html>
